@@ -1,311 +1,494 @@
-import Mathlib.FieldTheory.ChevalleyWarning
+import SerreNumberTheory.Chapter01.S010201PowerSum
 
 namespace SerreNumberTheory
 
-open MvPolynomial
+open Finset
 open scoped BigOperators
 
 /-!
-# Chevalley-Warning の定理
+# 有限体上の方程式：Chevalley の定理（S1.2.2）
+
+定理3（Chevalley–Warning）および系1・系2を形式化する．
+変数は Fin n，多項式の添字は Fin m で表す．
+前節のべき乗和を用い，Serre の証明に沿って議論する．
+Mathlib の Chevalley–Warning の定理や有限体上の多項式の総和公式は使用しない．
 -/
 
 section ChevalleyWarning
 
-variable (K : Type*) [Field K] [Fintype K] [DecidableEq K]
-variable (p n : ℕ) [CharP K p]
+variable (K : Type*) [Field K] [Fintype K]
+variable (n : ℕ)
+  -- K^n = Fin n → K：n 個の座標を持つ点の型．
+  -- MvPolynomial (Fin n) K：K 上の n 変数多項式の型．
+
+/-! ## 前節のべき乗和の応用 -/
 
 /--
-`n` 変数多項式 `f` の有限体 `K` 上での値の総和．
+有限体 K の位数 q に対して q - 1 > 0 が成立する．
 -/
-noncomputable def evalSum
-    (f : MvPolynomial (Fin n) K) : K :=
-  ∑ x : Fin n → K, eval x f
+theorem cw_card_sub_one_pos : 0 < Fintype.card K - 1 := by
+  -- 体には異なる元 0 と 1 が存在するので q > 1．
+  have hq : 1 < Fintype.card K := by
+    exact Fintype.one_lt_card
+  exact Nat.sub_pos_of_lt hq
 
 /--
-共通零点の特性関数として働く多項式．
+u < q - 1 ならば，べき乗和 S(X^u) は 0 である．
+前節のべき乗和の公式を適用する．
 -/
-noncomputable def chevalleyAuxiliaryPolynomial
-    {ι : Type*}
-    [Fintype ι]
-    (f : ι → MvPolynomial (Fin n) K) :
-    MvPolynomial (Fin n) K :=
-  ∏ i, (1 - f i ^ (Fintype.card K - 1))
+theorem powerSum_eq_zero_of_lt_card_sub_one
+    (u : ℕ) (hu : u < Fintype.card K - 1) :
+    powerSum K u = 0 := by
+  -- u > 0 かつ (q - 1) ∣ u ならば q - 1 ≤ u となり矛盾する．
+  have hcond : ¬ (0 < u ∧ (Fintype.card K - 1) ∣ u) := by
+    intro h
+    have hpos : 0 < u := by
+      exact h.1
+    have hdvd : (Fintype.card K - 1) ∣ u := by
+      exact h.2
+    have hle : Fintype.card K - 1 ≤ u := by
+      exact Nat.le_of_dvd hpos hdvd
+    exact (not_le_of_gt hu) hle
+  rw [finiteField_powerSum K u]
+  rw [if_neg hcond]
 
-omit [DecidableEq K] in
+/-! ## 多変数多項式の総和 -/
+
 /--
-全次数が `(q - 1) * n` より小さい多項式について，
-有限体 `K` 上での値の総和は `0` である．
+n 変数多項式 f の K^n 上での値の総和 S(f) を定義する．
 -/
-theorem evalSum_eq_zero_of_totalDegree_lt
-    (f : MvPolynomial (Fin n) K)
-    (hdeg :
-      f.totalDegree <
-        (Fintype.card K - 1) * n) :
-    evalSum (K := K) (n := n) f = 0 := by
-  unfold evalSum
+noncomputable def polynomialSum (f : MvPolynomial (Fin n) K) : K :=
+  ∑ x : Fin n → K, MvPolynomial.eval x f
 
-  apply MvPolynomial.sum_eval_eq_zero
-
-  simpa using hdeg
-
-omit [DecidableEq K] in
 /--
-`x` がすべての `f i` の共通零点ならば，
-補助多項式の `x` における値は `1` である．
+単項式のべきの積の総和は，各座標のべき乗和の積に等しい．
+すなわち Σ_{x∈K^n} Π_i x_i^(u_i) = Π_i S(X^(u_i))．
 -/
-theorem chevalleyAuxiliaryPolynomial_eval_eq_one
-    {ι : Type*}
-    [Fintype ι]
-    (f : ι → MvPolynomial (Fin n) K)
-    (x : Fin n → K)
-    (hx : ∀ i, eval x (f i) = 0) :
-    eval x
-      (chevalleyAuxiliaryPolynomial
-        (K := K) (n := n) f) = 1 := by
-  classical
+theorem monomialPowerSum_eq_prod (u : Fin n → ℕ) :
+    (∑ x : Fin n → K, ∏ i : Fin n, x i ^ u i) =
+      ∏ i : Fin n, powerSum K (u i) := by
+  unfold powerSum
+  -- Fintype.prod_sum：和の積を，積の和に展開できる．
+  symm
+  exact Fintype.prod_sum (fun (i : Fin n) (a : K) => a ^ u i)
 
-  have hq : 0 < Fintype.card K - 1 := by
-    have hcard : 1 < Fintype.card K :=
-      Fintype.one_lt_card
-    omega
-
-  simp [
-    chevalleyAuxiliaryPolynomial,
-    hx,
-    zero_pow hq.ne'
-  ]
-
-omit [DecidableEq K] in
 /--
-ある `f i` が `x` で非零ならば，
-補助多項式の `x` における値は `0` である．
+指数の和が n * (q - 1) 未満なら，q - 1 未満の指数が少なくとも一つ存在する．
 -/
-theorem chevalleyAuxiliaryPolynomial_eval_eq_zero
-    {ι : Type*}
-    [Fintype ι]
-    (f : ι → MvPolynomial (Fin n) K)
-    (x : Fin n → K)
-    (hx : ∃ i, eval x (f i) ≠ 0) :
-    eval x
-      (chevalleyAuxiliaryPolynomial
-        (K := K) (n := n) f) = 0 := by
-  classical
+theorem exists_exponent_lt_card_sub_one
+    (u : Fin n → ℕ)
+    (h : (∑ i : Fin n, u i) < n * (Fintype.card K - 1)) :
+    ∃ i : Fin n, u i < Fintype.card K - 1 := by
+  -- すべての指数が q - 1 以上であると仮定する．
+  by_contra hnone
+  have hle : ∀ i : Fin n, Fintype.card K - 1 ≤ u i := by
+    intro i
+    by_contra hi
+    have hlt : u i < Fintype.card K - 1 := by
+      exact lt_of_not_ge hi
+    apply hnone
+    exact ⟨i, hlt⟩
+  -- 各項が q - 1 以上なので，その和は n * (q - 1) 以上となる．
+  have hsum : n * (Fintype.card K - 1) ≤ ∑ i : Fin n, u i := by
+    calc
+      n * (Fintype.card K - 1) =
+          ∑ _i : Fin n, (Fintype.card K - 1) := by
+        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      _ ≤ ∑ i : Fin n, u i := by
+        apply Finset.sum_le_sum
+        intro i hi
+        exact hle i
+  exact (not_le_of_gt h) hsum
 
-  rcases hx with ⟨i, hi⟩
-
-  have hpow :
-      eval x (f i) ^ (Fintype.card K - 1) = 1 := by
-    exact FiniteField.pow_card_sub_one_eq_one
-      (eval x (f i)) hi
-
-  rw [chevalleyAuxiliaryPolynomial]
-  rw [eval_prod]
-
+/--
+指数の和が n * (q - 1) 未満の単項式の値の総和は 0 である．
+-/
+theorem monomialPowerSum_eq_zero
+    (u : Fin n → ℕ)
+    (h : (∑ i : Fin n, u i) < n * (Fintype.card K - 1)) :
+    (∑ x : Fin n → K, ∏ i : Fin n, x i ^ u i) = 0 := by
+  -- 少なくとも一つの指数 u_i は q - 1 未満である．
+  obtain ⟨i, hi⟩ := exists_exponent_lt_card_sub_one K n u h
+  have hzero : powerSum K (u i) = 0 := by
+    exact powerSum_eq_zero_of_lt_card_sub_one K (u i) hi
+  -- 多変数の総和を，各座標のべき乗和の積に変換する．
+  rw [monomialPowerSum_eq_prod K n u]
+  -- 積の因子に 0 があるため，積全体も 0 となる．
   apply Finset.prod_eq_zero (Finset.mem_univ i)
-
-  simp [hpow]
+  exact hzero
 
 /--
-補助多項式は，共通零点集合の特性関数として働く．
+多項式 f に現れる単項式 X^u の指数の和は f の総次数以下である．
 -/
-theorem chevalleyAuxiliaryPolynomial_eval
-    {ι : Type*}
-    [Fintype ι]
-    (f : ι → MvPolynomial (Fin n) K)
-    (x : Fin n → K) :
-    eval x
-      (chevalleyAuxiliaryPolynomial
-        (K := K) (n := n) f) =
-      if ∀ i, eval x (f i) = 0 then 1 else 0 := by
-  classical
+theorem exponent_sum_le_totalDegree
+    (f : MvPolynomial (Fin n) K) (u : Fin n →₀ ℕ)
+    (hu : u ∈ f.support) :
+    (∑ i : Fin n, u i) ≤ f.totalDegree := by
+  -- Finsupp.sum は非零の指数だけを足す．
+  have h : u.sum (fun _i e => e) ≤ f.totalDegree := by
+    exact MvPolynomial.le_totalDegree hu
+  -- 指数が 0 の座標を加えても和は変わらない．
+  have heq : u.sum (fun _i e => e) = ∑ i : Fin n, u i := by
+    apply Finsupp.sum_fintype
+    intro i
+    rfl
+  rw [heq] at h
+  exact h
 
-  by_cases hx : ∀ i, eval x (f i) = 0
-
-  · rw [if_pos hx]
-    exact chevalleyAuxiliaryPolynomial_eval_eq_one
-      (K := K) (n := n) f x hx
-
-  · rw [if_neg hx]
-    apply chevalleyAuxiliaryPolynomial_eval_eq_zero
-      (K := K) (n := n) f x
-
-    push Not at hx
-    exact hx
-
-omit [DecidableEq K] in
 /--
-多項式族 `f i` の全次数の和が変数の個数 `n` より小さければ，
-補助多項式の全次数は
-`(Fintype.card K - 1) * n` より小さい．
+総次数が n * (q - 1) 未満の多項式 f について S(f) = 0 である．
+各単項式の値の総和が 0 となることを用いる．
 -/
-theorem chevalleyAuxiliaryPolynomial_totalDegree_lt
-    {ι : Type*}
-    [Fintype ι]
-    (f : ι → MvPolynomial (Fin n) K)
-    (hdeg : (∑ i, (f i).totalDegree) < n) :
-    (chevalleyAuxiliaryPolynomial
-      (K := K) (n := n) f).totalDegree <
-      (Fintype.card K - 1) * n := by
+theorem polynomialSum_eq_zero_of_totalDegree_lt
+    (f : MvPolynomial (Fin n) K)
+    (hf : f.totalDegree < n * (Fintype.card K - 1)) :
+    polynomialSum K n f = 0 := by
   classical
-
-  have hq : 0 < Fintype.card K - 1 := by
-    have hcard : 1 < Fintype.card K :=
-      Fintype.one_lt_card
-    omega
-
+  unfold polynomialSum
   calc
-    (chevalleyAuxiliaryPolynomial
-        (K := K) (n := n) f).totalDegree
-        ≤
-        ∑ i,
-          (1 - f i ^ (Fintype.card K - 1)).totalDegree := by
-      rw [chevalleyAuxiliaryPolynomial]
-      simpa using
-        (totalDegree_finsetProd
-          (Finset.univ : Finset ι)
-          (fun i =>
-            1 - f i ^ (Fintype.card K - 1)))
+    (∑ x : Fin n → K, MvPolynomial.eval x f) =
+        ∑ x : Fin n → K,
+          ∑ u ∈ f.support, f.coeff u * ∏ i : Fin n, x i ^ u i := by
+      -- eval_eq'：多項式の値は各単項式の値の和である．
+      apply Finset.sum_congr rfl
+      intro x hx
+      exact MvPolynomial.eval_eq' x f
+    _ = ∑ u ∈ f.support,
+          ∑ x : Fin n → K, f.coeff u * ∏ i : Fin n, x i ^ u i := by
+      -- 点 x に関する和と単項式 u に関する和の順序を交換する．
+      rw [Finset.sum_comm]
+    _ = ∑ u ∈ f.support,
+          f.coeff u * (∑ x : Fin n → K, ∏ i : Fin n, x i ^ u i) := by
+      apply Finset.sum_congr rfl
+      intro u hu
+      rw [Finset.mul_sum]
+    _ = 0 := by
+      -- 各単項式の総和が 0 になることを示す．
+      apply Finset.sum_eq_zero
+      intro u hu
+      have hle : (∑ i : Fin n, u i) ≤ f.totalDegree := by
+        exact exponent_sum_le_totalDegree K n f u hu
+      have hlt : (∑ i : Fin n, u i) < n * (Fintype.card K - 1) := by
+        exact lt_of_le_of_lt hle hf
+      have hzero : (∑ x : Fin n → K, ∏ i : Fin n, x i ^ u i) = 0 := by
+        exact monomialPowerSum_eq_zero K n (fun i => u i) hlt
+      rw [hzero, mul_zero]
 
-    _ ≤
-        ∑ i,
-          (Fintype.card K - 1) * (f i).totalDegree := by
+/-! ## 共通零点集合 V と特性多項式 P -/
+
+variable (m : ℕ)
+  -- f : Fin m → MvPolynomial (Fin n) K は m 個の多項式の族．
+
+/--
+f_α の共通零点全体 V を有限集合として定義する．
+-/
+noncomputable def commonZeros (f : Fin m → MvPolynomial (Fin n) K) :
+    Finset (Fin n → K) := by
+  classical
+  exact Finset.univ.filter (fun x => ∀ a : Fin m, MvPolynomial.eval x (f a) = 0)
+
+/--
+x が V に属することと，全ての f_α(x) が 0 であることは同値である．
+-/
+@[simp]
+theorem mem_commonZeros (f : Fin m → MvPolynomial (Fin n) K)
+    (x : Fin n → K) :
+    x ∈ commonZeros K n m f ↔ ∀ a : Fin m, MvPolynomial.eval x (f a) = 0 := by
+  classical
+  simp [commonZeros]
+
+/--
+Serre の証明で用いる多項式 P = Π_α (1 - f_α^(q-1)) を定義する．
+-/
+noncomputable def indicatorPolynomial (f : Fin m → MvPolynomial (Fin n) K) :
+    MvPolynomial (Fin n) K :=
+  ∏ a : Fin m, (1 - (f a) ^ (Fintype.card K - 1))
+
+/--
+x ∈ V ならば P(x) = 1 である．
+-/
+theorem indicatorPolynomial_eval_eq_one
+    (f : Fin m → MvPolynomial (Fin n) K) (x : Fin n → K)
+    (hx : x ∈ commonZeros K n m f) :
+    MvPolynomial.eval x (indicatorPolynomial K n m f) = 1 := by
+  classical
+  have hroot : ∀ a : Fin m, MvPolynomial.eval x (f a) = 0 := by
+    exact (mem_commonZeros K n m f x).mp hx
+  have hqne : Fintype.card K - 1 ≠ 0 := by
+    exact ne_of_gt (cw_card_sub_one_pos K)
+  unfold indicatorPolynomial
+  -- 多項式の評価写像は積を保つ．
+  rw [MvPolynomial.eval_prod]
+  calc
+    (∏ a : Fin m, MvPolynomial.eval x (1 - f a ^ (Fintype.card K - 1))) =
+        ∏ _a : Fin m, (1 : K) := by
+      apply Finset.prod_congr rfl
+      intro a ha
+      rw [MvPolynomial.eval_sub, map_one, MvPolynomial.eval_pow]
+      rw [hroot a, zero_pow hqne, sub_zero]
+    _ = 1 := by
+      simp
+
+/--
+x ∉ V ならば P(x) = 0 である．
+-/
+theorem indicatorPolynomial_eval_eq_zero
+    (f : Fin m → MvPolynomial (Fin n) K) (x : Fin n → K)
+    (hx : x ∉ commonZeros K n m f) :
+    MvPolynomial.eval x (indicatorPolynomial K n m f) = 0 := by
+  classical
+  -- 共通零点でないので，f_a(x) ≠ 0 となる添字 a がある．
+  have hex : ∃ a : Fin m, MvPolynomial.eval x (f a) ≠ 0 := by
+    by_contra hnone
+    apply hx
+    apply (mem_commonZeros K n m f x).mpr
+    intro a
+    by_contra ha
+    apply hnone
+    exact ⟨a, ha⟩
+  obtain ⟨a, ha⟩ := hex
+  -- 前節の結果：非零元を q - 1 乗すると 1 になる．
+  have hpow : (MvPolynomial.eval x (f a)) ^ (Fintype.card K - 1) = 1 := by
+    apply finiteField_pow_eq_one_of_card_sub_one_dvd K (Fintype.card K - 1)
+      (MvPolynomial.eval x (f a)) ha
+    exact dvd_rfl
+  -- 積の a 番目の因子は 0 である．
+  unfold indicatorPolynomial
+  rw [MvPolynomial.eval_prod]
+  apply Finset.prod_eq_zero (Finset.mem_univ a)
+  rw [MvPolynomial.eval_sub, map_one, MvPolynomial.eval_pow]
+  rw [hpow, sub_self]
+
+open scoped Classical in
+/--
+P の評価値は V の特性関数と一致する．
+-/
+theorem indicatorPolynomial_eval
+    (f : Fin m → MvPolynomial (Fin n) K) (x : Fin n → K) :
+    MvPolynomial.eval x (indicatorPolynomial K n m f) =
+      if x ∈ commonZeros K n m f then 1 else 0 := by
+  by_cases hx : x ∈ commonZeros K n m f
+  · rw [if_pos hx]
+    exact indicatorPolynomial_eval_eq_one K n m f x hx
+  · rw [if_neg hx]
+    exact indicatorPolynomial_eval_eq_zero K n m f x hx
+
+/--
+S(P) は共通零点の個数 |V| を K の元として解釈したものに等しい．
+-/
+theorem polynomialSum_indicatorPolynomial
+    (f : Fin m → MvPolynomial (Fin n) K) :
+    polynomialSum K n (indicatorPolynomial K n m f) =
+      ((commonZeros K n m f).card : K) := by
+  classical
+  unfold polynomialSum
+  calc
+    (∑ x : Fin n → K, MvPolynomial.eval x (indicatorPolynomial K n m f)) =
+        ∑ x : Fin n → K, if x ∈ commonZeros K n m f then (1 : K) else 0 := by
+      apply Finset.sum_congr rfl
+      intro x hx
+      exact indicatorPolynomial_eval K n m f x
+    _ = ((commonZeros K n m f).card : K) := by
+      -- V に属することは全ての多項式の値が 0 となることと同値．
+      have hsum : (∑ x : Fin n → K,
+          if x ∈ commonZeros K n m f then (1 : K) else 0) =
+          ∑ x : Fin n → K,
+            if ∀ a : Fin m, MvPolynomial.eval x (f a) = 0 then (1 : K) else 0 := by
+        apply Finset.sum_congr rfl
+        intro x hx
+        by_cases hxmem : x ∈ commonZeros K n m f
+        · have hxroot : ∀ a : Fin m, MvPolynomial.eval x (f a) = 0 := by
+            exact (mem_commonZeros K n m f x).mp hxmem
+          rw [if_pos hxmem, if_pos hxroot]
+        · have hxroot : ¬ (∀ a : Fin m, MvPolynomial.eval x (f a) = 0) := by
+            intro h
+            apply hxmem
+            exact (mem_commonZeros K n m f x).mpr h
+          rw [if_neg hxmem, if_neg hxroot]
+      rw [hsum]
+      -- natCast_card_filter：条件を満たす元の個数は 0,1 の和である．
+      unfold commonZeros
+      exact (Finset.natCast_card_filter
+        (R := K) (fun x : Fin n → K => ∀ a : Fin m, MvPolynomial.eval x (f a) = 0)
+        Finset.univ).symm
+
+/-! ## 特性多項式 P の総次数 -/
+
+/--
+各因子 1 - f^(q-1) の総次数は (q-1) * deg(f) 以下である．
+-/
+theorem indicatorFactor_totalDegree_le (f : MvPolynomial (Fin n) K) :
+    (1 - f ^ (Fintype.card K - 1)).totalDegree ≤
+      (Fintype.card K - 1) * f.totalDegree := by
+  calc
+    (1 - f ^ (Fintype.card K - 1)).totalDegree ≤
+        max (1 : MvPolynomial (Fin n) K).totalDegree
+          (f ^ (Fintype.card K - 1)).totalDegree := by
+      exact MvPolynomial.totalDegree_sub _ _
+    _ = (f ^ (Fintype.card K - 1)).totalDegree := by
+      rw [MvPolynomial.totalDegree_one, zero_max]
+    _ ≤ (Fintype.card K - 1) * f.totalDegree := by
+      exact MvPolynomial.totalDegree_pow f (Fintype.card K - 1)
+
+/--
+P の総次数は (q-1) * Σ_α deg(f_α) 以下である．
+-/
+theorem indicatorPolynomial_totalDegree_le
+    (f : Fin m → MvPolynomial (Fin n) K) :
+    (indicatorPolynomial K n m f).totalDegree ≤
+      (Fintype.card K - 1) * (∑ a : Fin m, (f a).totalDegree) := by
+  classical
+  unfold indicatorPolynomial
+  calc
+    (∏ a : Fin m, (1 - f a ^ (Fintype.card K - 1))).totalDegree ≤
+        ∑ a : Fin m, (1 - f a ^ (Fintype.card K - 1)).totalDegree := by
+      exact MvPolynomial.totalDegree_finsetProd Finset.univ
+        (fun a => 1 - f a ^ (Fintype.card K - 1))
+    _ ≤ ∑ a : Fin m, (Fintype.card K - 1) * (f a).totalDegree := by
       apply Finset.sum_le_sum
-      intro i hi
-
-      calc
-        (1 - f i ^ (Fintype.card K - 1)).totalDegree
-            ≤
-            max
-              (1 : MvPolynomial (Fin n) K).totalDegree
-              (f i ^ (Fintype.card K - 1)).totalDegree := by
-          exact totalDegree_sub _ _
-
-        _ ≤
-            (f i ^ (Fintype.card K - 1)).totalDegree := by
-          simp
-
-        _ ≤
-            (Fintype.card K - 1) * (f i).totalDegree := by
-          exact totalDegree_pow _ _
-
-    _ =
-        (Fintype.card K - 1) *
-          ∑ i, (f i).totalDegree := by
+      intro a ha
+      exact indicatorFactor_totalDegree_le K n (f a)
+    _ = (Fintype.card K - 1) * (∑ a : Fin m, (f a).totalDegree) := by
       rw [Finset.mul_sum]
 
-    _ <
-        (Fintype.card K - 1) * n := by
-      gcongr
-
-omit [DecidableEq K] in
 /--
-多項式族 `f i` の全次数の和が変数の個数 `n` より小さければ，
-補助多項式の有限体 `K` 上での値の総和は `0` である．
+Σ_α deg(f_α) < n ならば deg(P) < n * (q-1) である．
 -/
-theorem evalSum_chevalleyAuxiliaryPolynomial_eq_zero
-    {ι : Type*}
-    [Fintype ι]
-    (f : ι → MvPolynomial (Fin n) K)
-    (hdeg : (∑ i, (f i).totalDegree) < n) :
-    evalSum
-      (K := K)
-      (n := n)
-      (chevalleyAuxiliaryPolynomial
-        (K := K) (n := n) f) = 0 := by
-  apply evalSum_eq_zero_of_totalDegree_lt
-      (K := K)
-      (n := n)
-
-  exact chevalleyAuxiliaryPolynomial_totalDegree_lt
-      (K := K)
-      (n := n)
-      f
-      hdeg
-
-/--
-補助多項式の値の総和は，
-共通零点の個数を `K` に写したものに等しい．
--/
-theorem evalSum_chevalleyAuxiliaryPolynomial_eq_card
-    {ι : Type*}
-    [Fintype ι]
-    (f : ι → MvPolynomial (Fin n) K) :
-    evalSum
-      (K := K)
-      (n := n)
-      (chevalleyAuxiliaryPolynomial
-        (K := K) (n := n) f) =
-      (Fintype.card
-        {x : Fin n → K // ∀ i, eval x (f i) = 0} : K) := by
-  classical
-
-  let V : Finset (Fin n → K) :=
-    {x | ∀ i, eval x (f i) = 0}
-
-  have hV (x : Fin n → K) :
-      x ∈ V ↔ ∀ i, eval x (f i) = 0 := by
-    simp [V]
-
-  have hP (x : Fin n → K) :
-      eval x
-        (chevalleyAuxiliaryPolynomial
-          (K := K) (n := n) f) =
-        if x ∈ V then 1 else 0 := by
-    rw [
-      chevalleyAuxiliaryPolynomial_eval
-        (K := K) (n := n) f x
-    ]
-    simp [hV]
-
-  unfold evalSum
-
-  rw [
-    Fintype.card_of_subtype V hV,
-    Finset.card_eq_sum_ones,
-    Nat.cast_sum,
-    Nat.cast_one,
-    ← Fintype.sum_extend_by_zero V,
-    Finset.sum_congr rfl (fun x _ ↦ hP x)
-  ]
-
-/--
-Chevalley-Warning の定理．
-
-多項式族 `f i` の全次数の和が変数の個数 `n` より小さければ，
-共通零点の個数は標数 `p` で割り切れる．
--/
-theorem chevalley_warning
-    {ι : Type*}
-    [Fintype ι]
-    (f : ι → MvPolynomial (Fin n) K)
-    (hdeg : (∑ i, (f i).totalDegree) < n) :
-    p ∣ Fintype.card
-      {x : Fin n → K // ∀ i, eval x (f i) = 0} := by
-  classical
-
-  rw [← CharP.cast_eq_zero_iff K]
-
+theorem indicatorPolynomial_totalDegree_lt
+    (f : Fin m → MvPolynomial (Fin n) K)
+    (hdeg : (∑ a : Fin m, (f a).totalDegree) < n) :
+    (indicatorPolynomial K n m f).totalDegree < n * (Fintype.card K - 1) := by
+  have hq : 0 < Fintype.card K - 1 := by
+    exact cw_card_sub_one_pos K
   calc
-    (Fintype.card
-        {x : Fin n → K // ∀ i, eval x (f i) = 0} : K)
-        =
-        evalSum
-          (K := K)
-          (n := n)
-          (chevalleyAuxiliaryPolynomial
-            (K := K) (n := n) f) := by
-      symm
-      exact evalSum_chevalleyAuxiliaryPolynomial_eq_card
-        (K := K)
-        (n := n)
-        f
+    (indicatorPolynomial K n m f).totalDegree ≤
+        (Fintype.card K - 1) * (∑ a : Fin m, (f a).totalDegree) := by
+      exact indicatorPolynomial_totalDegree_le K n m f
+    _ < (Fintype.card K - 1) * n := by
+      exact Nat.mul_lt_mul_of_pos_left hdeg hq
+    _ = n * (Fintype.card K - 1) := by
+      exact Nat.mul_comm _ _
 
-    _ = 0 := by
-      exact evalSum_chevalleyAuxiliaryPolynomial_eq_zero
-        (K := K)
-        (n := n)
-        f
-        hdeg
+/-! ## 定理3：Chevalley–Warning の定理 -/
+
+/--
+（S010202 定理3）標数 p の有限体 K 上で Σ deg(f_α) < n なら p ∣ |V|．
+-/
+theorem chevalleyWarning
+    (p : ℕ) [CharP K p]
+    (f : Fin m → MvPolynomial (Fin n) K)
+    (hdeg : (∑ a : Fin m, (f a).totalDegree) < n) :
+    p ∣ (commonZeros K n m f).card := by
+  let P := indicatorPolynomial K n m f
+  -- 【1】P の総次数は n * (q - 1) 未満．
+  have hPdeg : P.totalDegree < n * (Fintype.card K - 1) := by
+    exact indicatorPolynomial_totalDegree_lt K n m f hdeg
+  -- 【2】よって S(P) = 0．
+  have hS : polynomialSum K n P = 0 := by
+    exact polynomialSum_eq_zero_of_totalDegree_lt K n P hPdeg
+  -- 【3】S(P) = |V|（K の元としての等式）．
+  have hcard : polynomialSum K n P = ((commonZeros K n m f).card : K) := by
+    exact polynomialSum_indicatorPolynomial K n m f
+  have hcast : ((commonZeros K n m f).card : K) = 0 := by
+    calc
+      ((commonZeros K n m f).card : K) = polynomialSum K n P := by
+        exact hcard.symm
+      _ = 0 := by
+        exact hS
+  -- 【4】標数の定義より，p は |V| を割り切る．
+  apply (CharP.cast_eq_zero_iff K p (commonZeros K n m f).card).mp
+  exact hcast
+
+/-! ## 系1：原点以外の共通零点 -/
+
+/--
+（S010202 系1）Σ deg(f_α) < n かつ全ての f_α(0) = 0 なら，
+原点でない共通零点が存在する．
+-/
+theorem exists_nonzero_commonZero
+    (f : Fin m → MvPolynomial (Fin n) K)
+    (hdeg : (∑ a : Fin m, (f a).totalDegree) < n)
+    (hzero : ∀ a : Fin m, MvPolynomial.eval (0 : Fin n → K) (f a) = 0) :
+    ∃ x : Fin n → K, x ≠ 0 ∧ ∀ a : Fin m, MvPolynomial.eval x (f a) = 0 := by
+  classical
+  let p := ringChar K
+  letI : CharP K p := ringChar.charP K
+  have hp : Nat.Prime p := by
+    exact finiteField_char_is_prime K p
+  have hdvd : p ∣ (commonZeros K n m f).card := by
+    exact chevalleyWarning K n m p f hdeg
+  -- 原点は共通零点である．
+  have hmem : (0 : Fin n → K) ∈ commonZeros K n m f := by
+    exact (mem_commonZeros K n m f 0).mpr hzero
+  -- 原点以外に共通零点がないと仮定する．
+  by_contra hnone
+  have hall : ∀ x ∈ commonZeros K n m f, x = 0 := by
+    intro x hx
+    by_contra hxne
+    have hroot : ∀ a : Fin m, MvPolynomial.eval x (f a) = 0 := by
+      exact (mem_commonZeros K n m f x).mp hx
+    apply hnone
+    exact ⟨x, hxne, hroot⟩
+  -- V = {0} を集合の両方向の包含関係から示す．
+  have hV : commonZeros K n m f = {(0 : Fin n → K)} := by
+    ext x
+    constructor
+    · intro hx
+      apply Finset.mem_singleton.mpr
+      exact hall x hx
+    · intro hx
+      have hxzero : x = 0 := by
+        exact Finset.mem_singleton.mp hx
+      rw [hxzero]
+      exact hmem
+  have hcard : (commonZeros K n m f).card = 1 := by
+    rw [hV, Finset.card_singleton]
+  -- p ∣ |V| = 1 となるが，p は素数なので矛盾する．
+  rw [hcard] at hdvd
+  have hpone : p = 1 := by
+    exact Nat.dvd_one.mp hdvd
+  exact hp.ne_one hpone
+
+/-! ## 系2：二次形式の非自明な零点 -/
+
+/--
+（S010202 系2）3 個以上の変数を持つ有限体上の二次形式は
+非自明な零点を持つ．二次形式は次数 2 の斉次多項式として表す．
+-/
+theorem quadraticForm_exists_nonzero_zero
+    (f : MvPolynomial (Fin n) K)
+    (hn : 3 ≤ n) (hf : f.IsHomogeneous 2) :
+    ∃ x : Fin n → K, x ≠ 0 ∧ MvPolynomial.eval x f = 0 := by
+  -- 二次形式の総次数は 2 以下（零多項式も含む）．
+  have hdeg : f.totalDegree ≤ 2 := by
+    exact hf.totalDegree_le
+  have htwo : 2 < n := by
+    exact lt_of_lt_of_le (by decide : 2 < 3) hn
+  have hlt : f.totalDegree < n := by
+    exact lt_of_le_of_lt hdeg htwo
+  -- 二次斉次性 f(c*x) = c^2*f(x) に c=0 を代入する．
+  have hhom : MvPolynomial.eval ((0 : K) • (0 : Fin n → K)) f =
+      (0 : K) ^ (2 : ℕ) * MvPolynomial.eval (0 : Fin n → K) f := by
+    exact hf.eval_smul 0 0
+  have hzero : MvPolynomial.eval (0 : Fin n → K) f = 0 := by
+    simpa only [zero_smul, zero_pow (by decide : (2 : ℕ) ≠ 0), zero_mul] using hhom
+  -- 系1に m = 1 の多項式族を適用する．
+  let F : Fin 1 → MvPolynomial (Fin n) K := fun _ => f
+  have hFdeg : (∑ a : Fin 1, (F a).totalDegree) < n := by
+    rw [Fin.sum_univ_one]
+    change f.totalDegree < n
+    exact hlt
+  have hFzero : ∀ a : Fin 1, MvPolynomial.eval (0 : Fin n → K) (F a) = 0 := by
+    intro a
+    change MvPolynomial.eval (0 : Fin n → K) f = 0
+    exact hzero
+  obtain ⟨x, hxne, hxroot⟩ := exists_nonzero_commonZero K n 1 F hFdeg hFzero
+  refine ⟨x, ?_, ?_⟩
+  · exact hxne
+  · have hx : MvPolynomial.eval x (F 0) = 0 := by
+      exact hxroot 0
+    change MvPolynomial.eval x f = 0 at hx
+    exact hx
 
 end ChevalleyWarning
 
