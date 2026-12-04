@@ -1,4 +1,4 @@
 import SerreNumberTheory.Chapter01.S010101FiniteFields
 import SerreNumberTheory.Chapter01.S010102MultiplicativeGroup
-import SerreNumberTheory.Chapter01.S010201PowerSums
+import SerreNumberTheory.Chapter01.S010201PowerSum
 import SerreNumberTheory.Chapter01.S010202ChevalleyWarning
