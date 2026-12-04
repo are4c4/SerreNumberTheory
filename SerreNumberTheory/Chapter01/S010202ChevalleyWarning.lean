@@ -94,6 +94,7 @@ theorem exists_exponent_lt_card_sub_one
       n * (Fintype.card K - 1) =
           ∑ _i : Fin n, (Fintype.card K - 1) := by
         simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+        rfl
       _ ≤ ∑ i : Fin n, u i := by
         apply Finset.sum_le_sum
         intro i hi
@@ -459,34 +460,82 @@ theorem quadraticForm_exists_nonzero_zero
     (f : MvPolynomial (Fin n) K)
     (hn : 3 ≤ n) (hf : f.IsHomogeneous 2) :
     ∃ x : Fin n → K, x ≠ 0 ∧ MvPolynomial.eval x f = 0 := by
-  -- 二次形式の総次数は 2 以下（零多項式も含む）．
+
+  -- 【1】二次形式の総次数は 2 以下である．
+  -- （零多項式も含む．）
   have hdeg : f.totalDegree ≤ 2 := by
     exact hf.totalDegree_le
+
+  -- n ≥ 3 なので 2 < n．
   have htwo : 2 < n := by
     exact lt_of_lt_of_le (by decide : 2 < 3) hn
+
+  -- したがって f の総次数は n 未満である．
   have hlt : f.totalDegree < n := by
     exact lt_of_le_of_lt hdeg htwo
-  -- 二次斉次性 f(c*x) = c^2*f(x) に c=0 を代入する．
-  have hhom : MvPolynomial.eval ((0 : K) • (0 : Fin n → K)) f =
-      (0 : K) ^ (2 : ℕ) * MvPolynomial.eval (0 : Fin n → K) f := by
-    exact hf.eval_smul 0 0
+
+  -- 【2】二次斉次多項式は原点で 0 になる．
   have hzero : MvPolynomial.eval (0 : Fin n → K) f = 0 := by
-    simpa only [zero_smul, zero_pow (by decide : (2 : ℕ) ≠ 0), zero_mul] using hhom
-  -- 系1に m = 1 の多項式族を適用する．
-  let F : Fin 1 → MvPolynomial (Fin n) K := fun _ => f
+
+    -- 原点での評価値は定数項に等しい．
+    rw [MvPolynomial.eval_zero]
+      -- MvPolynomial.eval_zero :
+      -- 原点での評価写像は定数項を取り出す写像に等しい．
+
+    -- 定数項は，すべての指数が 0 である単項式の係数．
+    change MvPolynomial.coeff (0 : Fin n →₀ ℕ) f = 0
+
+    -- 定数項の係数が 0 でないと仮定する．
+    by_contra hcoeff
+
+    -- f は次数 2 の斉次多項式なので，
+    -- 係数が非零である単項式の次数は 2 である．
+    have hdegree :
+        Finsupp.weight (1 : Fin n → ℕ)
+          (0 : Fin n →₀ ℕ) = 2 := by
+      exact hf hcoeff
+        -- Finsupp.weight 1 :
+        -- 単項式の指数の和（単項式の次数）を求める．
+
+    -- しかし定数項の次数は 0 なので，
+    -- 0 = 2 となり矛盾する．
+    simp at hdegree
+
+  -- 【3】系1を多項式が1個の場合に適用する．
+
+  -- f のみからなる多項式族 F を定義する．
+  let F : Fin 1 → MvPolynomial (Fin n) K :=
+    fun _ => f
+
+  -- F に属する多項式の総次数の和は n 未満である．
   have hFdeg : (∑ a : Fin 1, (F a).totalDegree) < n := by
     rw [Fin.sum_univ_one]
+      -- Fin.sum_univ_one :
+      -- 添字が1個しかない場合，総和はその項に等しい．
     change f.totalDegree < n
     exact hlt
-  have hFzero : ∀ a : Fin 1, MvPolynomial.eval (0 : Fin n → K) (F a) = 0 := by
+
+  -- F に属するすべての多項式は原点で 0 になる．
+  have hFzero : ∀ a : Fin 1,
+      MvPolynomial.eval (0 : Fin n → K) (F a) = 0 := by
     intro a
     change MvPolynomial.eval (0 : Fin n → K) f = 0
     exact hzero
-  obtain ⟨x, hxne, hxroot⟩ := exists_nonzero_commonZero K n 1 F hFdeg hFzero
+
+  -- 系1より，原点以外の共通零点 x が存在する．
+  obtain ⟨x, hxne, hxroot⟩ :=
+    exists_nonzero_commonZero K n 1 F hFdeg hFzero
+
+  -- 【4】x は f の非自明な零点である．
   refine ⟨x, ?_, ?_⟩
-  · exact hxne
-  · have hx : MvPolynomial.eval x (F 0) = 0 := by
+
+  · -- x ≠ 0．
+    exact hxne
+
+  · -- f(x) = 0．
+    have hx : MvPolynomial.eval x (F 0) = 0 := by
       exact hxroot 0
+
     change MvPolynomial.eval x f = 0 at hx
     exact hx
 
