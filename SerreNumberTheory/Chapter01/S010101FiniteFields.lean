@@ -6,20 +6,1088 @@ namespace SerreNumberTheory
 # 体の標数
 -/
 
+
 section Characteristic
 
-variable (K : Type*) [Field K] -- Kを体とする．
-variable (p : ℕ) [CharP K p] -- pをKの標数とする．
+/-!
+## 整数環から体への自然な環準同型
+-/
 
-include K in -- `include` : 指定した変数を定理に含める
+/--
+整数環 `ℤ` から体 `K` への自然な環準同型を定義する．
+整数 `n` を `K` の単位元の加法的整数倍に送る．
+-/
+def myIntCastHom (K : Type*) [Field K] : ℤ →+* K where
+  toFun := fun n ↦ (n : K)
+  map_zero' := by
+    exact Int.cast_zero
+  map_one' := by
+    exact Int.cast_one
+  map_add' := by
+    intro m n
+    exact Int.cast_add m n
+  map_mul' := by
+    intro m n
+    exact Int.cast_mul m n
+
+/--
+自然な環準同型の作用は整数の標準的なキャストである．
+-/
+theorem myIntCastHom_apply
+    (K : Type*) [Field K] (n : ℤ) :
+    myIntCastHom K n = (n : K) := by
+  rfl
+
+/--
+自然な環準同型の像は `K` の部分環である．
+-/
+def intCastHomRange (K : Type*) [Field K] :
+    Subring K :=
+  (myIntCastHom K).range
+
+/--
+自然な環準同型の像は整域である．
+-/
+theorem intCastHom_range_isDomain
+    (K : Type*) [Field K] :
+    IsDomain (myIntCastHom K).range := by
+
+  -- 体 K は整域である．
+  -- 整域の部分環は整域である．
+  infer_instance
+
+/-!
+## 最小の正の整数による標数の定義
+-/
+
+/--
+標数を，単位元の自然数倍が零元となる
+最小の正の整数によって定義する．
+
+p = 0 の場合：
+単位元の正の整数倍が零元になることはない．
+
+p > 0 の場合：
+p は単位元の自然数倍が零元となる
+最小の正の整数である．
+-/
+def MinCharP
+    (K : Type*) [Field K]
+    (p : ℕ) : Prop :=
+
+  -- 標数が 0 の場合
+  (p = 0 ∧
+    ∀ n : ℕ, 0 < n → (n : K) ≠ 0)
+
+  ∨
+
+  -- 標数が正の場合
+  (0 < p ∧
+    (p : K) = 0 ∧
+    ∀ n : ℕ, 0 < n → n < p → (n : K) ≠ 0)
+
+
+/-!
+## MinCharP と mathlib の CharP の同値性
+-/
+
+/--
+mathlib の標数の定義 `CharP` から，
+最小の正の整数による標数の定義 `MinCharP`
+を導く．
+-/
+theorem minCharP_of_charP
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    MinCharP K p := by
+
+  unfold MinCharP
+
+  by_cases hp : p = 0
+
+  · -- p = 0 の場合
+
+    left
+
+    constructor
+
+    · exact hp
+
+    · intro n hn
+
+      intro hzero
+
+      -- n の像が 0 ならば p ∣ n
+      have hdvd : p ∣ n :=
+        (CharP.cast_eq_zero_iff K p n).mp hzero
+
+      -- p = 0 なので 0 ∣ n
+      rw [hp] at hdvd
+
+      -- 0 ∣ n ならば n = 0
+      have hnzero : n = 0 :=
+        zero_dvd_iff.mp hdvd
+
+      -- n > 0 に矛盾する．
+      exact (Nat.ne_of_gt hn) hnzero
+
+  · -- p ≠ 0 の場合
+
+    right
+
+    have hp_pos : 0 < p :=
+      Nat.pos_of_ne_zero hp
+
+    refine ⟨hp_pos, ?_, ?_⟩
+
+    · -- p の像は 0 である．
+
+      exact
+        (CharP.cast_eq_zero_iff K p p).mpr
+          (dvd_refl p)
+
+    · -- p より小さい正の整数の像は 0 でない．
+
+      intro n hn hnp
+
+      intro hzero
+
+      -- n の像が 0 ならば p ∣ n
+      have hdvd : p ∣ n :=
+        (CharP.cast_eq_zero_iff K p n).mp hzero
+
+      -- p ∣ n かつ n > 0 だから p ≤ n
+      have hle : p ≤ n :=
+        Nat.le_of_dvd hn hdvd
+
+      -- n < p に矛盾する．
+      exact (not_lt_of_ge hle) hnp
+
+
+/--
+最小の正の整数による標数の定義 `MinCharP` から，
+mathlib の標数の定義 `CharP` を導く．
+-/
+theorem charP_of_minCharP
+    (K : Type*) [Field K]
+    (p : ℕ)
+    (h : MinCharP K p) :
+    CharP K p := by
+
+  -- CharP の公理を示す．
+  constructor
+
+  intro n
+
+  unfold MinCharP at h
+
+  rcases h with h | h
+
+  · -- p = 0 の場合
+
+    obtain ⟨hp, hnonzero⟩ := h
+
+    -- 0 ∣ n ↔ n = 0
+    rw [hp, zero_dvd_iff]
+
+    constructor
+
+    · -- n の像が 0 ならば n = 0
+
+      intro hn
+
+      by_contra hn0
+
+      have hn_pos : 0 < n :=
+        Nat.pos_of_ne_zero hn0
+
+      exact hnonzero n hn_pos hn
+
+    · -- n = 0 ならば n の像は 0
+
+      intro hn
+
+      rw [hn, Nat.cast_zero]
+
+  · -- p > 0 の場合
+
+    obtain ⟨hp_pos, hpzero, hmin⟩ := h
+
+    constructor
+
+    · -- n の像が 0 ならば p ∣ n
+
+      intro hn
+
+      -- 除法の原理：
+      -- n = n % p + p * (n / p)
+      have hdiv :
+          n % p + p * (n / p) = n :=
+        Nat.mod_add_div n p
+
+      -- 上の等式を K に移す．
+      have hcast :
+          ((n % p : ℕ) : K) +
+            (p : K) * ((n / p : ℕ) : K) =
+              (n : K) := by
+
+        rw [← Nat.cast_mul, ← Nat.cast_add]
+
+        rw [hdiv]
+
+      -- p の像は 0 なので，
+      -- 余りの像は n の像と等しい．
+      have hrem :
+          ((n % p : ℕ) : K) = 0 := by
+
+        rw [hpzero, zero_mul, add_zero] at hcast
+
+        exact hcast.trans hn
+
+      -- 余りは p より小さい．
+      have hrem_lt : n % p < p :=
+        Nat.mod_lt n hp_pos
+
+      -- p の最小性から余りは 0 である．
+      have hrem_zero : n % p = 0 := by
+
+        by_contra hne
+
+        have hrem_pos : 0 < n % p :=
+          Nat.pos_of_ne_zero hne
+
+        exact
+          hmin (n % p) hrem_pos hrem_lt hrem
+
+      -- 余りが 0 なので p ∣ n
+      exact
+        Nat.dvd_iff_mod_eq_zero.mpr hrem_zero
+
+    · -- p ∣ n ならば n の像は 0
+
+      intro hdvd
+
+      -- n = p * q と表せる．
+      obtain ⟨q, hq⟩ := hdvd
+
+      rw [hq, Nat.cast_mul]
+
+      rw [hpzero, zero_mul]
+
+
+/--
+mathlib の標数の定義 `CharP` と，
+最小の正の整数による標数の定義 `MinCharP`
+は同値である．
+-/
+theorem charP_iff_minCharP
+    (K : Type*) [Field K]
+    (p : ℕ) :
+    CharP K p ↔ MinCharP K p := by
+
+  constructor
+
+  · -- CharP → MinCharP
+
+    intro h
+
+    letI : CharP K p := h
+
+    exact minCharP_of_charP K p
+
+  · -- MinCharP → CharP
+
+    intro h
+
+    exact charP_of_minCharP K p h
+
+
+/-!
+## 標数と自然な環準同型の核
+-/
+
+/--
+標数 `p` の体 `K` において，
+自然数 `n` の像が零元であることと
+`p` が `n` を割り切ることは同値である．
+-/
+theorem natCast_eq_zero_iff_char_dvd
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p]
+    (n : ℕ) :
+    (n : K) = 0 ↔ p ∣ n := by
+
+  -- mathlib における標数の定義
+  exact CharP.cast_eq_zero_iff K p n
+
+
+/--
+標数 `p` の体 `K` において，
+整数 `n` の像が零元であることと
+`p` が `n` を割り切ることは同値である．
+-/
+theorem intCast_eq_zero_iff_char_dvd
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p]
+    (n : ℤ) :
+    (n : K) = 0 ↔ (p : ℤ) ∣ n := by
+
+  -- n < 0，n = 0，n > 0 の場合に分ける．
+  rcases lt_trichotomy n 0 with hn | hn | hn
+
+  · -- n < 0 の場合
+
+    -- n の代わりに -n を考える．
+    rw [← neg_eq_zero, ← Int.cast_neg, ← Int.dvd_neg]
+
+    -- -n は非負なので自然数として扱える．
+    lift -n to ℕ using
+      Int.neg_nonneg.mpr (le_of_lt hn) with m
+
+    rw [Int.cast_natCast]
+    rw [natCast_eq_zero_iff_char_dvd K p]
+    rw [Int.natCast_dvd_natCast]
+
+  · -- n = 0 の場合
+
+    subst n
+
+    simp
+
+  · -- n > 0 の場合
+
+    -- n は自然数として扱える．
+    lift n to ℕ using le_of_lt hn with m
+
+    rw [Int.cast_natCast]
+    rw [natCast_eq_zero_iff_char_dvd K p]
+    rw [Int.natCast_dvd_natCast]
+
+
+/--
+自然な環準同型の核は `pℤ` である．
+ただし，`p` は `K` の標数とする．
+
+`Ideal.span {(p : ℤ)}` は
+整数 `p` によって生成されるイデアルを表す．
+-/
+theorem intCastHom_ker_eq_span
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    RingHom.ker (myIntCastHom K) =
+      Ideal.span ({(p : ℤ)} : Set ℤ) := by
+
+  -- 両イデアルの所属条件が同値であることを示す．
+  apply SetLike.ext
+
+  intro n
+
+  constructor
+
+  · -- ker(f) ⊆ pℤ
+
+    intro hn
+
+    have hzero : myIntCastHom K n = 0 :=
+      RingHom.mem_ker.mp hn
+
+    have hcast : (n : K) = 0 := by
+
+      rw [myIntCastHom_apply] at hzero
+
+      exact hzero
+
+    have hdvd : (p : ℤ) ∣ n :=
+      (intCast_eq_zero_iff_char_dvd K p n).mp hcast
+
+    exact Ideal.mem_span_singleton.mpr hdvd
+
+  · -- pℤ ⊆ ker(f)
+
+    intro hn
+
+    have hdvd : (p : ℤ) ∣ n :=
+      Ideal.mem_span_singleton.mp hn
+
+    have hcast : (n : K) = 0 :=
+      (intCast_eq_zero_iff_char_dvd K p n).mpr hdvd
+
+    apply RingHom.mem_ker.mpr
+
+    rw [myIntCastHom_apply]
+
+    exact hcast
+
+
+/--
+標数が `0` であるとき，
+自然な環準同型の核は零イデアルである．
+-/
+theorem intCastHom_ker_eq_zero
+    (K : Type*) [Field K] [CharP K 0] :
+    RingHom.ker (myIntCastHom K) = ⊥ := by
+
+  -- 標数 p のとき，核は pℤ である．
+  have h := intCastHom_ker_eq_span K 0
+
+  -- 0ℤ は零イデアルである．
+  simpa using h
+
+
+/-!
+## 体の標数は素数または 0
+-/
+
+/--
+体 `K` の標数 `p` は `1` ではない．
+-/
+theorem field_char_ne_one
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    p ≠ 1 := by
+
+  intro hp
+
+  -- 標数の定義から p の K における像は 0．
+  have hzero : (p : K) = 0 :=
+    (natCast_eq_zero_iff_char_dvd K p p).mpr
+      (dvd_refl p)
+
+  -- p = 1 ならば K の単位元が零元となる．
+  have hone : (1 : K) = 0 := by
+
+    simpa only [hp, Nat.cast_one] using hzero
+
+  -- 体では 1 ≠ 0 なので矛盾する．
+  exact one_ne_zero hone
+
+
 /--
 体の標数は素数または `0` である．
+
+標数が正の場合，その最小性と体の整域性を利用して
+標数が素数であることを示す．
 -/
-theorem field_char_is_prime_or_zero :
+theorem field_char_is_prime_or_zero
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
     Nat.Prime p ∨ p = 0 := by
-  exact CharP.char_is_prime_or_zero K p
+
+  by_cases hp0 : p = 0
+
+  · -- p = 0 の場合
+
+    exact Or.inr hp0
+
+  · -- p ≠ 0 の場合
+
+    left
+
+    -- p ≠ 1
+    have hp1 : p ≠ 1 :=
+      field_char_ne_one K p
+
+    -- p ≥ 2
+    have hp2 : 2 ≤ p := by
+
+      omega
+
+    -- K において p の像は 0
+    have hpcast : (p : K) = 0 :=
+      (natCast_eq_zero_iff_char_dvd K p p).mpr
+        (dvd_refl p)
+
+    -- 素数の特徴付けを利用する．
+    -- p は 2 以上であり，
+    -- p より小さい2つの自然数の積では表せない．
+    apply Nat.prime_iff_not_exists_mul_eq.mpr
+
+    refine ⟨hp2, ?_⟩
+
+    -- p = ab かつ a < p, b < p と仮定する．
+    rintro ⟨a, b, ha, hb, hab⟩
+
+    -- a ≠ 0
+    have ha0 : a ≠ 0 := by
+
+      intro h
+
+      rw [h, zero_mul] at hab
+
+      exact hp0 hab.symm
+
+    -- b ≠ 0
+    have hb0 : b ≠ 0 := by
+
+      intro h
+
+      rw [h, mul_zero] at hab
+
+      exact hp0 hab.symm
+
+    -- (a : K) * (b : K) = 0
+    have hmul : (a : K) * (b : K) = 0 := by
+
+      rw [← Nat.cast_mul, hab]
+
+      exact hpcast
+
+    -- K は整域なので零因子を持たない．
+    have hzero :
+        (a : K) = 0 ∨ (b : K) = 0 :=
+      mul_eq_zero.mp hmul
+
+    rcases hzero with hza | hzb
+
+    · -- a の像が零元の場合
+
+      have hdvd : p ∣ a :=
+        (natCast_eq_zero_iff_char_dvd K p a).mp hza
+
+      -- p ∣ a かつ a > 0 ならば p ≤ a
+      have hle : p ≤ a :=
+        Nat.le_of_dvd (Nat.pos_of_ne_zero ha0) hdvd
+
+      -- a < p に矛盾する．
+      exact (not_lt_of_ge hle) ha
+
+    · -- b の像が零元の場合
+
+      have hdvd : p ∣ b :=
+        (natCast_eq_zero_iff_char_dvd K p b).mp hzb
+
+      -- p ∣ b かつ b > 0 ならば p ≤ b
+      have hle : p ≤ b :=
+        Nat.le_of_dvd (Nat.pos_of_ne_zero hb0) hdvd
+
+      -- b < p に矛盾する．
+      exact (not_lt_of_ge hle) hb
+
+
+/-!
+## 自然な環準同型の像と商環の同型
+-/
+
+/--
+環の準同型定理より，
+整数環を自然な環準同型の核で割った商環は，
+その環準同型の像と環同型である．
+-/
+noncomputable def intCastHom_quotientKerEquivRange
+    (K : Type*) [Field K] :
+    ℤ ⧸ RingHom.ker (myIntCastHom K) ≃+*
+      (myIntCastHom K).range :=
+
+  RingHom.quotientKerEquivRange (myIntCastHom K)
+
+
+/--
+標数 `p` の体 `K` に対して，
+自然な環準同型の像は `ZMod p` と環同型である．
+
+p = 0 の場合も含む．
+-/
+noncomputable def intCastHom_range_equiv_zmod
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    ZMod p ≃+* (myIntCastHom K).range := by
+
+  -- ℤ / pℤ ≃ ZMod p
+  let e₁ := Int.quotientSpanNatEquivZMod p
+
+  -- ker(f) = pℤ
+  have hker :=
+    intCastHom_ker_eq_span K p
+
+  -- ℤ / pℤ ≃ ℤ / ker(f)
+  let e₂ := Ideal.quotEquivOfEq hker.symm
+
+  -- ℤ / ker(f) ≃ f(ℤ)
+  let e₃ := intCastHom_quotientKerEquivRange K
+
+  -- 上記の環同型を合成する．
+  exact e₁.symm.trans (e₂.trans e₃)
+
+
+/--
+標数 `0` の体 `K` に対して，
+自然な環準同型の像は整数環と環同型である．
+-/
+noncomputable def intCastHom_range_equiv_int
+    (K : Type*) [Field K] [CharP K 0] :
+    ℤ ≃+* (myIntCastHom K).range :=
+
+  -- ZMod 0 は整数環 ℤ である．
+  intCastHom_range_equiv_zmod K 0
+
+
+/-!
+## Serre『数論講義』における標数の定義
+-/
+
+/--
+Serre『数論講義』における標数の定義．
+
+自然な環準同型 f : ℤ → K に対して，
+
+・f(ℤ) ≃ ℤ の場合，標数は 0．
+・f(ℤ) ≃ ZMod p（p は素数）の場合，標数は p．
+-/
+def SerreCharP
+    (K : Type*) [Field K]
+    (p : ℕ) : Prop :=
+
+  -- 標数が 0 の場合
+  (p = 0 ∧
+    Nonempty (ℤ ≃+* (myIntCastHom K).range))
+
+  ∨
+
+  -- 標数が素数 p の場合
+  (Nat.Prime p ∧
+    Nonempty (ZMod p ≃+* (myIntCastHom K).range))
+
+
+/-!
+## SerreCharP と mathlib の CharP の同値性
+-/
+
+/--
+mathlib の標数の定義から，
+数論講義における標数の定義を導く．
+-/
+theorem serreCharP_of_charP
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    SerreCharP K p := by
+
+  unfold SerreCharP
+
+  -- 体の標数は素数または 0 である．
+  rcases field_char_is_prime_or_zero K p
+    with hp | hp
+
+  · -- p が素数の場合
+
+    right
+
+    constructor
+
+    · exact hp
+
+    · -- ZMod p ≃ f(ℤ)
+
+      exact ⟨intCastHom_range_equiv_zmod K p⟩
+
+  · -- p = 0 の場合
+
+    left
+
+    constructor
+
+    · exact hp
+
+    · subst p
+
+      -- ℤ ≃ f(ℤ)
+      exact ⟨intCastHom_range_equiv_int K⟩
+
+
+/--
+自然な環準同型の像が `ZMod p` と環同型ならば，
+K の標数は p である．
+
+p = 0 の場合も含む．
+-/
+theorem charP_of_range_equiv_zmod
+    (K : Type*) [Field K]
+    (p : ℕ)
+    (e : ZMod p ≃+* (myIntCastHom K).range) :
+    CharP K p := by
+
+  -- 環同型と包含写像を合成する．
+  let i : ZMod p →+* K :=
+    (myIntCastHom K).range.subtype.comp
+      e.toRingHom
+
+  -- i は単射である．
+  have hi : Function.Injective i := by
+
+    intro x y hxy
+
+    -- 環同型 e は単射である．
+    apply e.injective
+
+    -- 部分環から K への包含写像は単射である．
+    apply Subtype.ext
+
+    exact hxy
+
+  -- CharP の公理を示す．
+  constructor
+
+  intro n
+
+  calc
+
+    (n : K) = 0
+        ↔ i (n : ZMod p) = 0 := by
+
+          -- 環準同型は自然数キャストを保つ．
+          rw [map_natCast]
+
+    _ ↔ (n : ZMod p) = 0 := by
+
+          constructor
+
+          · -- i(n) = 0 → n = 0
+
+            intro hzero
+
+            apply hi
+
+            rw [map_zero]
+
+            exact hzero
+
+          · -- n = 0 → i(n) = 0
+
+            intro hzero
+
+            rw [hzero, map_zero]
+
+    _ ↔ p ∣ n := by
+
+          -- ZMod p における剰余類の基本的性質
+          exact ZMod.natCast_eq_zero_iff n p
+
+
+/--
+数論講義における標数の定義から，
+mathlib の標数の定義を導く．
+-/
+theorem charP_of_serreCharP
+    (K : Type*) [Field K]
+    (p : ℕ)
+    (h : SerreCharP K p) :
+    CharP K p := by
+
+  unfold SerreCharP at h
+
+  rcases h with h | h
+
+  · -- p = 0 の場合
+
+    obtain ⟨hp, ⟨e⟩⟩ := h
+
+    subst p
+
+    -- ZMod 0 は整数環 ℤ である．
+    exact charP_of_range_equiv_zmod K 0 e
+
+  · -- p が素数の場合
+
+    obtain ⟨hp, ⟨e⟩⟩ := h
+
+    exact charP_of_range_equiv_zmod K p e
+
+
+/--
+数論講義における標数の定義 `SerreCharP` と
+mathlib の標数の定義 `CharP` は同値である．
+-/
+theorem charP_iff_serreCharP
+    (K : Type*) [Field K]
+    (p : ℕ) :
+    CharP K p ↔ SerreCharP K p := by
+
+  constructor
+
+  · -- CharP → SerreCharP
+
+    intro h
+
+    letI : CharP K p := h
+
+    exact serreCharP_of_charP K p
+
+  · -- SerreCharP → CharP
+
+    intro h
+
+    exact charP_of_serreCharP K p h
+
+
+/--
+数論講義における標数の定義 `SerreCharP` と，
+最小の正の整数による標数の定義 `MinCharP`
+は同値である．
+-/
+theorem serreCharP_iff_minCharP
+    (K : Type*) [Field K]
+    (p : ℕ) :
+    SerreCharP K p ↔ MinCharP K p := by
+
+  calc
+
+    SerreCharP K p ↔ CharP K p :=
+      (charP_iff_serreCharP K p).symm
+
+    _ ↔ MinCharP K p :=
+      charP_iff_minCharP K p
+
+
+/-!
+## 自然な環準同型の像の分数体
+-/
+
+/--
+標数 `0` の体 `K` に対して，
+自然な環準同型の像の分数体は
+有理数体 `ℚ` と同型である．
+-/
+noncomputable def intCastHom_fractionRing_equiv_rat
+    (K : Type*) [Field K] [CharP K 0] :
+    ℚ ≃+* FractionRing (myIntCastHom K).range := by
+
+  -- ℤ ≃ f(ℤ)
+  let e := intCastHom_range_equiv_int K
+
+  -- 環同型は分数体の同型を誘導する．
+  -- ℚ は ℤ の分数体である．
+  exact IsFractionRing.ringEquivOfRingEquiv e
+
+
+/--
+標数 `p > 0` の体 `K` に対して，
+自然な環準同型の像の分数体は
+有限体 `ZMod p` と同型である．
+-/
+noncomputable def intCastHom_fractionRing_equiv_zmod
+    (K : Type*) [Field K]
+    (p : ℕ) [Fact p.Prime] [CharP K p] :
+    ZMod p ≃+* FractionRing (myIntCastHom K).range := by
+
+  -- ZMod p ≃ f(ℤ)
+  let e := intCastHom_range_equiv_zmod K p
+
+  -- ZMod p は体なので，自分自身が分数体である．
+  exact IsFractionRing.ringEquivOfRingEquiv e
+
+
+/--
+自然な環準同型の像の分数体を
+もとの体 `K` に埋め込む．
+-/
+noncomputable def intCastHom_fractionRingEmbedding
+    (K : Type*) [Field K] :
+    FractionRing (myIntCastHom K).range →+* K := by
+
+  -- f(ℤ) から K への包含写像
+  let g : (myIntCastHom K).range →+* K :=
+    (myIntCastHom K).range.subtype
+
+  -- 包含写像は単射である．
+  have hg : Function.Injective g := by
+
+    intro x y h
+
+    exact Subtype.ext h
+
+  -- 分数体の普遍性によって準同型を拡張する．
+  exact IsFractionRing.lift hg
+
+
+/-!
+## 標数 0 の体への有理数体の埋め込み
+-/
+
+/--
+標数 `0` の体 `K` に対して，
+有理数体 `ℚ` から `K` への自然な体準同型を構成する．
+-/
+noncomputable def ratEmbeddingOfCharZero
+    (K : Type*) [Field K] [CharP K 0] :
+    ℚ →+* K := by
+
+  -- ℚ ≃ Frac(f(ℤ))
+  let e :=
+    intCastHom_fractionRing_equiv_rat K
+
+  -- Frac(f(ℤ)) → K
+  let g :=
+    intCastHom_fractionRingEmbedding K
+
+  -- 上記の2つの写像を合成する．
+  exact g.comp e.toRingHom
+
+
+/--
+標数 `0` の体への有理数体の自然な準同型は単射である．
+-/
+theorem ratEmbeddingOfCharZero_injective
+    (K : Type*) [Field K] [CharP K 0] :
+    Function.Injective (ratEmbeddingOfCharZero K) := by
+
+  -- 体からの環準同型は単射である．
+  exact (ratEmbeddingOfCharZero K).injective
+
+
+/-!
+## 標数 p の体への ZMod p の埋め込み
+-/
+
+/--
+自然な環準同型の像と `ZMod p` の同型を利用して，
+`ZMod p` から `K` への自然な環準同型を構成する．
+-/
+noncomputable def myZModCastHom
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    ZMod p →+* K := by
+
+  -- ZMod p ≃ f(ℤ)
+  let e := intCastHom_range_equiv_zmod K p
+
+  -- f(ℤ) → K
+  let i := (myIntCastHom K).range.subtype
+
+  -- ZMod p → f(ℤ) → K
+  exact i.comp e.toRingHom
+
+
+/--
+`ZMod p` から `K` への自然な環準同型は単射である．
+-/
+theorem myZModCastHom_injective
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    Function.Injective (myZModCastHom K p) := by
+
+  intro x y h
+
+  -- ZMod p ≃ f(ℤ) は単射である．
+  apply (intCastHom_range_equiv_zmod K p).injective
+
+  -- f(ℤ) から K への包含写像も単射である．
+  apply Subtype.ext
+
+  exact h
+
+
+/--
+整数 `n` の剰余類は，
+`K` における整数 `n` の像に送られる．
+-/
+theorem myZModCastHom_apply_intCast
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p]
+    (n : ℤ) :
+    myZModCastHom K p (n : ZMod p) = (n : K) := by
+
+  -- 環準同型は整数キャストを保つ．
+  exact map_intCast (myZModCastHom K p) n
+
+
+/--
+自作した自然な環準同型は，
+mathlib の標準的な環準同型と等しい．
+-/
+theorem myZModCastHom_eq_castHom
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    myZModCastHom K p =
+      ZMod.castHom (dvd_refl p) K := by
+
+  -- 任意の元における写像の値が等しいことを示す．
+  apply DFunLike.ext
+
+  intro x
+
+  -- ZMod p の任意の元は整数の剰余類として表せる．
+  obtain ⟨n, rfl⟩ :=
+    ZMod.intCast_surjective x
+
+  -- どちらも環準同型であるため，
+  -- 整数キャストを保つ．
+  simp only [map_intCast]
+
+
+/-!
+## 標準的な代数構造の構成
+-/
+
+/--
+標数 `p` の体 `K` に
+`ZMod p` 上の標準的な代数構造を与える．
+
+自然な環準同型 i : ZMod p → K を用いて，
+スカラー倍を r • x := i(r) * x と定義する．
+-/
+noncomputable def myZModAlgebra
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    Algebra (ZMod p) K where
+
+  -- 自然な環準同型
+  algebraMap := myZModCastHom K p
+
+  -- スカラー倍
+  smul := fun r x ↦
+    myZModCastHom K p r * x
+
+  -- 環準同型の像は K の中心に含まれる．
+  commutes' := by
+
+    intro r x
+
+    -- K は可換体である．
+    exact mul_comm _ _
+
+  -- スカラー倍と K の乗法の整合性
+  smul_def' := by
+
+    intro r x
+
+    rfl
+
+
+/--
+自作した代数構造におけるスカラー倍の定義．
+-/
+theorem myZModAlgebra_smul_def
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p]
+    (r : ZMod p) (x : K) :
+    letI : Algebra (ZMod p) K := myZModAlgebra K p
+    r • x = myZModCastHom K p r * x := by
+
+  rfl
+
+
+/--
+自作した代数構造は
+mathlib の標準的な代数構造と等しい．
+-/
+theorem myZModAlgebra_eq
+    (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    myZModAlgebra K p = ZMod.algebra K p := by
+
+  -- 代数構造を定める環準同型が
+  -- 一致することを示せばよい．
+  apply Algebra.algebra_ext
+
+  intro r
+
+  change myZModCastHom K p r =
+    ZMod.castHom (dvd_refl p) K r
+
+  rw [myZModCastHom_eq_castHom]
+
 
 end Characteristic
+
 
 /-!
 # Frobenius写像
@@ -41,15 +1109,18 @@ section PowerMap
 def myFrobeniusFun : K → K :=
   fun x ↦ x ^ p
 
+omit [CharP K p] in
 /--
 `p`乗写像は `0` を `0` に送る．
 -/
 theorem myFrobeniusFun_zero :
     myFrobeniusFun K p 0 = 0 := by
-  unfold myFrobeniusFun                 -- `myFrobeniusFun`の定義を展開
-  exact zero_pow (expChar_ne_zero K p)  -- `p` が `0` でないとき，`0^p = 0`
+  unfold myFrobeniusFun
+  apply zero_pow
+  exact (Fact.out : Nat.Prime p).ne_zero
 
-omit [Fact p.Prime] [CharP K p] in -- `omit` : 指定した変数を定理から外す
+
+omit [Fact p.Prime] [CharP K p] in
 /--
 `p`乗写像は `1` を `1` に送る．
 -/
@@ -136,7 +1207,8 @@ theorem fieldRingHom_injective
 自作したFrobenius環準同型は単射である．
 -/
 theorem myFrobenius_injective :
-    Function.Injective (myFrobenius K p) := by -- InfoViewの`⇑`は環準同型`K →+* K`を写像`K → K`とみるという意味
+    Function.Injective (myFrobenius K p) := by
+      -- InfoViewの`⇑`は環準同型`K →+* K`を写像`K → K`とみるという意味
   exact fieldRingHom_injective (myFrobenius K p)
 
 end RingHom
@@ -342,6 +1414,17 @@ def frobeniusFixedSubfield : Subfield Ω where
       -- iterateFrobenius_def : (iterateFrobenius R p n) x = x ^ p ^ n
     rw [inv_pow, hx]
       -- inv_pow : a⁻¹ ^ n = (a ^ n)⁻¹
+
+#check inv_zero
+
+example : (0 : Ω)⁻¹ = 0 := by
+  exact inv_zero
+
+example : (0 : Ω)⁻¹ * 0 = 0 := by
+  rw [inv_zero]
+  exact zero_mul 0
+
+#check mul_inv_cancel₀
 
 /--
 `x`が`frobeniusFixedSubfield Ω p f`に属することと，
@@ -681,7 +1764,7 @@ theorem subfield_eq_frobeniusFixedSubfield
   · -- L ⊆ (frobeniusFixedSubfield Ω p f)
     exact subfield_le_frobeniusFixedSubfield Ω p f L hcard
 
-  · -- |(frobeniusFixedSubfield Ω p f)| ≤ L
+  · -- |(frobeniusFixedSubfield Ω p f)| ≤ |L|
       -- 両辺は，部分体 → ↑部分体の台集合 → ↑↑部分体の台集合の元からなる部分型，と型強制される
     change Nat.card (frobeniusFixedSubfield Ω p f) ≤ Nat.card L
     rw [
@@ -869,21 +1952,31 @@ omit [Fact (Nat.Prime p)] [CharP K p] in
 theorem finiteField_pow_exponent_ne_zero
     (hcard : Fintype.card K = p ^ f) : f ≠ 0 := by
 
+  -- hf : f = 0 と仮定して矛盾を導く
   intro hf
 
-  -- f = 0 ならば，K の位数は高々 1
   have hcard_le_one : Fintype.card K ≤ 1 := by
     rw [hf, pow_zero] at hcard
     exact hcard.le
+      -- Eq.le : a = b → a ≤ b
 
-  -- しかし，体には 0 と 1 という異なる元が存在する
-  have hsub : Subsingleton K :=
-      -- Subsingleton : 任意の2つの元が等しい
-    Fintype.card_le_one_iff_subsingleton.mp hcard_le_one
-      -- Fintype.card_le_one_iff_subsingleton : 位数が1以下 ↔ 任意の2元が等しい
+  have hsub : Subsingleton K := by
+      -- Subsingleton : 任意の2つの元が等しい型を表す型クラス
+    apply Fintype.card_le_one_iff_subsingleton.mp
+      -- Fintype.card_le_one_iff_subsingleton : Fintype.card α ≤ 1 ↔ Subsingleton α
+    exact hcard_le_one
 
-  exact not_subsingleton K hsub
-    -- not_subsingleton : 元が少なくとも2つある型はSubsingletonではない
+  -- Subsingleton K より、0 = 1
+  have hzero_eq_one : (0 : K) = 1 := by
+    exact Subsingleton.elim 0 1
+
+  -- しかし、体の公理より 0 ≠ 1
+  have hzero_ne_one : (0 : K) ≠ 1 := by
+    exact zero_ne_one
+
+  -- 0 = 1 と 0 ≠ 1 は矛盾する
+  apply hzero_ne_one
+  exact hzero_eq_one
 
 /--
 標数 `p` で，ともに `p ^ f` 個の元を持つ2つの有限体 `K`, `L` は環同型である．
@@ -898,8 +1991,8 @@ noncomputable def finiteFieldsRingEquiv
   letI : Algebra (ZMod p) L := ZMod.algebra L p
 
   -- 位数の仮定から f ≠ 0 を導く
-  have hf : f ≠ 0 :=
-    finiteField_pow_exponent_ne_zero K p f hK
+  have hf : f ≠ 0 := by
+    exact finiteField_pow_exponent_ne_zero K p f hK
 
   -- 両者を同じ Frobenius 固定部分体に同型で写す
   exact
@@ -907,7 +2000,6 @@ noncomputable def finiteFieldsRingEquiv
       (finiteFieldRingEquivFixedSubfield L p f hf hL).symm
 
 end FiniteFieldUniqueness
-
 
 /--
 同じ位数を持つ2つの有限体は環同型である．
