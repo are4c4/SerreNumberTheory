@@ -8,6 +8,53 @@ namespace SerreNumberTheory
 
 section Characteristic
 
+/-! ## 整数環から体への自然な環準同型 -/
+
+/--
+体 `K` への自然な環準同型 `ℤ →+* K` を定める．
+整数 `n` を `n • 1_K`（単位元の加法的整数倍）に送る．
+-/
+def myIntCastHom (K : Type*) [Field K] : ℤ →+* K :=
+  Int.castRingHom K
+
+/--
+自然な環準同型の作用は整数の標準的なキャストである．
+-/
+theorem myIntCastHom_apply (K : Type*) [Field K] (n : ℤ) :
+    myIntCastHom K n = (n : K) := by
+  rfl
+
+/--
+自然な環準同型の像は `K` の部分環であり，整域である．
+-/
+theorem intCastHom_range_isDomain (K : Type*) [Field K] :
+    IsDomain (myIntCastHom K).range := by
+  -- 整域の部分環は整域である．
+  infer_instance
+
+/-! ## 標数と自然な環準同型の核 -/
+
+/--
+標数が `p` ならば，自然な環準同型の核は整数のイデアル `pℤ` である．
+`p = 0` の場合も含む．
+-/
+theorem intCastHom_ker_eq_span (K : Type*) [Field K]
+    (p : ℕ) [CharP K p] :
+    RingHom.ker (myIntCastHom K) = Ideal.span ({(p : ℤ)} : Set ℤ) := by
+  ext n
+  rw [RingHom.mem_ker, Ideal.mem_span_singleton]
+  -- n が核に属することは，K で n = 0 となることと同値．
+  rw [myIntCastHom_apply]
+  -- 標数 p の定義から，整数 n の像が 0 となる条件は p ∣ n．
+  exact CharP.intCast_eq_zero_iff K p n
+
+/--
+標数 `0` の場合，自然な環準同型の核は零イデアルである．
+-/
+theorem intCastHom_ker_eq_zero (K : Type*) [Field K] [CharP K 0] :
+    RingHom.ker (myIntCastHom K) = ⊥ := by
+  simpa using intCastHom_ker_eq_span K 0
+
 variable (K : Type*) [Field K] -- Kを体とする．
 variable (p : ℕ) [CharP K p] -- pをKの標数とする．
 
@@ -18,6 +65,120 @@ include K in -- `include` : 指定した変数を定理に含める
 theorem field_char_is_prime_or_zero :
     Nat.Prime p ∨ p = 0 := by
   exact CharP.char_is_prime_or_zero K p
+
+/-! ## 自然な環準同型の像と商環の同型 -/
+
+/--
+環の準同型定理によって，整数環を核で割った商環は自然な環準同型の像と同型である．
+-/
+noncomputable def intCastHom_quotientKerEquivRange :
+    ℤ ⧸ RingHom.ker (myIntCastHom K) ≃+* (myIntCastHom K).range :=
+  RingHom.quotientKerEquivRange (myIntCastHom K)
+
+/--
+標数が `p` ならば，自然な環準同型の像は `ZMod p` と環同型である．
+`p = 0` の場合，`ZMod 0` は整数環である．
+-/
+noncomputable def intCastHom_range_equiv_zmod :
+    ZMod p ≃+* (myIntCastHom K).range := by
+  -- ℤ / pℤ ≃ ZMod p
+  let e₁ := Int.quotientSpanNatEquivZMod p
+
+  -- 核 = pℤ なので，対応する商環は同型．
+  let e₂ := Ideal.quotEquivOfEq (intCastHom_ker_eq_span K p).symm
+
+  -- ℤ / ker(f) ≃ f(ℤ)（環の準同型定理）
+  let e₃ := intCastHom_quotientKerEquivRange K
+
+  -- ZMod p ≃ ℤ / pℤ ≃ ℤ / ker(f) ≃ f(ℤ)
+  exact e₁.symm.trans (e₂.trans e₃)
+
+/--
+標数 `0` ならば，自然な環準同型の像は整数環と環同型である．
+-/
+noncomputable def intCastHom_range_equiv_int
+    (K : Type*) [Field K] [CharP K 0] :
+    ℤ ≃+* (myIntCastHom K).range :=
+  intCastHom_range_equiv_zmod K 0
+
+/-! ## 標数 0 の場合：有理数体の埋め込み -/
+
+/--
+標数 `0` の体には有理数体から自然な体準同型が存在する．
+整数のキャストを分数へ拡張する構成には mathlib の `Rat.castHom` を利用する．
+-/
+noncomputable def ratEmbeddingOfCharZero
+    (K : Type*) [Field K] [CharP K 0] : ℚ →+* K := by
+  letI : CharZero K := CharP.charP_to_charZero K
+  exact Rat.castHom K
+
+/--
+標数 `0` の体への有理数体の自然な準同型は単射である．
+-/
+theorem ratEmbeddingOfCharZero_injective
+    (K : Type*) [Field K] [CharP K 0] :
+    Function.Injective (ratEmbeddingOfCharZero K) := by
+  exact (ratEmbeddingOfCharZero K).injective
+
+/-! ## 標数 p の場合：ZMod p の埋め込み -/
+
+/--
+商環と像の同型を利用して，`ZMod p →+* K` を構成する．
+`p` が素数ならば，これは素体からの体準同型である．
+-/
+noncomputable def myZModCastHom : ZMod p →+* K :=
+  (myIntCastHom K).range.subtype.comp
+    (intCastHom_range_equiv_zmod K p).toRingHom
+
+/--
+商環から構成した自然な環準同型は単射である．
+-/
+theorem myZModCastHom_injective :
+    Function.Injective (myZModCastHom K p) := by
+  intro x y h
+  apply (intCastHom_range_equiv_zmod K p).injective
+  apply Subtype.ext
+  exact h
+
+/--
+整数の剰余類を，その整数の `K` における像へ送る．
+-/
+theorem myZModCastHom_apply_intCast (n : ℤ) :
+    myZModCastHom K p (n : ZMod p) = (n : K) := by
+  exact map_intCast (myZModCastHom K p) n
+
+/--
+構成した環準同型は mathlib の標準的な環準同型と等しい．
+-/
+theorem myZModCastHom_eq_castHom :
+    myZModCastHom K p = ZMod.castHom (dvd_refl p) K := by
+  -- ZMod p から環への単位元を保つ環準同型は一意．
+  exact Subsingleton.elim _ _
+
+/-! ## 標準的な代数構造の構成 -/
+
+/--
+標数 `p` の体 `K` に `ZMod p` 上の代数構造を与える．
+スカラー倍は，r を K に埋め込んでから K の乗法を用いることで定義する．
+-/
+noncomputable def myZModAlgebra : Algebra (ZMod p) K where
+  algebraMap := myZModCastHom K p
+  smul := fun r x => myZModCastHom K p r * x
+  commutes' := by
+    intro r x
+    -- K は可換体なので，像の元と K の任意の元は可換．
+    exact mul_comm _ _
+  smul_def' := by
+    intro r x
+    rfl
+
+/--
+自作の代数構造と mathlib の標準的な代数構造は等しい．
+既存のインスタンスは変更せず，両者の対応を明示する．
+-/
+theorem myZModAlgebra_eq :
+    myZModAlgebra K p = ZMod.algebra K p := by
+  exact Subsingleton.elim _ _
 
 end Characteristic
 
