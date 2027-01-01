@@ -15,7 +15,6 @@ section Characteristic
 
 /--
 整数環 `ℤ` から体 `K` への自然な環準同型を定義する．
-整数 `n` を `K` の単位元の加法的整数倍に送る．
 -/
 def myIntCastHom (K : Type*) [Field K] : ℤ →+* K where
   toFun := fun n ↦ (n : K)
